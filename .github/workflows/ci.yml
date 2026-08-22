@@ -1,0 +1,20 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request: { branches: [main] }
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -r requirements.txt && pip install -e .
+      - name: Lint
+        run: ruff check . && ruff format --check .
+      - name: Unit tests
+        run: pytest tests/unit -q
+      - name: Offline smoke test (no secrets)
+        run: pytest tests/smoke -q
+      - name: Triage eval (gate on the golden set)
+        run: python -m soc_triage.eval.run_eval --ci
