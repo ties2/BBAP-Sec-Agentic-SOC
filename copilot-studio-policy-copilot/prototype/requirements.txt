@@ -1,0 +1,5 @@
+# SOC Policy Copilot — local prototype.
+# Only one hard dependency: PDF text extraction. BM25 is hand-rolled so the
+# retrieval logic is transparent and dependency-light (mirrors the parent repo's
+# "clone-and-run, no keys" philosophy).
+pypdf>=4.0
