@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+mlruns/
+mlflow.db
+logs/
+.pytest_cache/
+.ruff_cache/
+data/**/*.parquet
+!data/**/.gitkeep
