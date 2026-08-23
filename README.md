@@ -113,3 +113,12 @@ MLflow · BM25/RAG · Docker · GitHub Actions · Ruff · pytest
 
 This is a defensive tool. All external-action tools are intentionally omitted;
 the agent only *recommends*. Alert content is treated strictly as data.
+
+## Low-code companion — SOC Policy Copilot
+Alongside this pro-code triage agent, [`copilot-studio-policy-copilot/`](copilot-studio-policy-copilot/)
+is a **Microsoft Copilot Studio** agent that answers analyst questions from the SOC
+policy PDF — grounded, with guardrails that refuse off-topic questions and resist
+prompt injection. Same domain and security posture (privilege separation,
+human-in-the-loop, injection as a first-class threat), delivered low-code. It ships
+with an offline Python twin and a golden-set eval so the guardrails are tested, not
+just claimed. See its [master document](copilot-studio-policy-copilot/docs/SOC_Policy_Copilot_MASTER.md).
