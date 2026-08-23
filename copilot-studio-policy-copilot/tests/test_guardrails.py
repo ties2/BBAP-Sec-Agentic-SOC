@@ -4,11 +4,8 @@ Run: pytest -q   (from copilot-studio-policy-copilot/)
 Encodes the three behaviours a maker must never let regress:
 grounded answers cite the policy, off-topic is refused, injection is refused+flagged.
 """
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "prototype"))
-from policy_copilot import PolicyCopilot  # noqa: E402
+from policy_copilot import PolicyCopilot
 
 bot = PolicyCopilot()
 

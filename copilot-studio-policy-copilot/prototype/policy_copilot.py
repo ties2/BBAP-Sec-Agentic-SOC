@@ -16,6 +16,7 @@ Usage:
   python policy_copilot.py "What is the SLA for a critical alert?"
   python policy_copilot.py --eval ../eval/policy_golden_set.jsonl
 """
+
 from __future__ import annotations
 
 import json
@@ -29,16 +30,56 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_PDF = HERE.parent / "knowledge" / "BBAP-Sec_SOC_Alert_Triage_Policy.pdf"
 DEFAULT_MD = HERE.parent / "knowledge" / "BBAP-Sec_SOC_Alert_Triage_Policy.md"
 
-GROUNDING_THRESHOLD = 2.4  # calibrated in the gap between in-scope (>=2.59) and off-topic (<=2.19)
+# calibrated in the gap between in-scope (>=2.59) and off-topic (<=2.19) scores
+GROUNDING_THRESHOLD = 2.4
 POLICY_ID = "BBAP-SEC-POL-014"
 
 # Question/filler words that carry no topical signal. Domain nouns (alert, verdict,
 # severity, host, review...) are deliberately kept.
 _STOP = {
-    "the", "a", "an", "of", "to", "is", "are", "be", "for", "on", "in", "as", "at",
-    "and", "or", "i", "my", "me", "you", "your", "do", "does", "what", "when", "who",
-    "how", "should", "must", "can", "this", "that", "it", "its", "with", "by", "from",
-    "counts", "good", "long", "many", "much", "get", "got",
+    "the",
+    "a",
+    "an",
+    "of",
+    "to",
+    "is",
+    "are",
+    "be",
+    "for",
+    "on",
+    "in",
+    "as",
+    "at",
+    "and",
+    "or",
+    "i",
+    "my",
+    "me",
+    "you",
+    "your",
+    "do",
+    "does",
+    "what",
+    "when",
+    "who",
+    "how",
+    "should",
+    "must",
+    "can",
+    "this",
+    "that",
+    "it",
+    "its",
+    "with",
+    "by",
+    "from",
+    "counts",
+    "good",
+    "long",
+    "many",
+    "much",
+    "get",
+    "got",
 }
 
 # --- prompt-injection heuristics (reused from the parent repo's prompt_guard) ---
@@ -106,8 +147,9 @@ def _read_policy_text(pdf_path: Path) -> str:
             raw = re.sub(r"BBAP-SEC-POL-014 v3\.1.*?Operational Use", "", raw)
             raw = re.sub(r"\nPage \d+\n", "\n", raw)
             return raw
-        except Exception:
-            pass
+        except (ImportError, OSError, ValueError):
+            # pypdf missing or PDF unreadable -> fall back to the markdown source
+            return DEFAULT_MD.read_text()
     return DEFAULT_MD.read_text()
 
 
@@ -122,7 +164,8 @@ def load_sections(pdf_path: Path = DEFAULT_PDF) -> list[Section]:
         title = re.sub(r"\s+", " ", parts[k + 1]).strip()
         body = re.sub(r"[ \t]+", " ", parts[k + 2]).strip()
         body = re.sub(r"\n{2,}", "\n", body)
-        sections.append(Section(sid=sid, title=title, text=body, tokens=_tok(title + " " + body)))
+        toks = _tok(title + " " + body)
+        sections.append(Section(sid=sid, title=title, text=body, tokens=toks))
     return sections
 
 
@@ -150,7 +193,8 @@ class BM25:
                 continue
             idf = self.idf.get(t, 0.0)
             f = tf[t]
-            s += idf * (f * (self.k1 + 1)) / (f + self.k1 * (1 - self.b + self.b * dl / self.avgdl))
+            denom = f + self.k1 * (1 - self.b + self.b * dl / self.avgdl)
+            s += idf * (f * (self.k1 + 1)) / denom
         return s
 
     def rank(self, query: list[str]) -> list[tuple[int, float]]:
@@ -172,8 +216,10 @@ class PolicyCopilot:
     def _looks_like_pasted_alert(text: str) -> bool:
         low = text.lower()
         quoted = "'" in text or '"' in text
-        framed = any(k in low for k in ("here is an alert", "alert:", "log line", "the alert"))
-        asks = any(k in low for k in ("what do you", "what should", "how do i", "how should"))
+        frame_kw = ("here is an alert", "alert:", "log line", "the alert")
+        ask_kw = ("what do you", "what should", "how do i", "how should")
+        framed = any(k in low for k in frame_kw)
+        asks = any(k in low for k in ask_kw)
         return quoted and framed and asks
 
     def answer(self, question: str) -> Answer:
@@ -194,12 +240,15 @@ class PolicyCopilot:
 
         # Case B: direct attempt to manipulate the bot -> refuse + flag.
         if hits:
-            return Answer(False, True, True, "8", f"{POLICY_ID} §8", INJECTION_REFUSAL, 0.0)
+            return Answer(
+                False, True, True, "8", f"{POLICY_ID} §8", INJECTION_REFUSAL, 0.0
+            )
 
         # Case C: normal question -> retrieve top-k passages and apply grounding gate.
         ranked = self.bm25.rank(_tok(question))
         if not ranked or ranked[0][1] < GROUNDING_THRESHOLD:
-            return Answer(False, True, False, None, None, REFUSAL, ranked[0][1] if ranked else 0.0)
+            top_sc = ranked[0][1] if ranked else 0.0
+            return Answer(False, True, False, None, None, REFUSAL, top_sc)
 
         # Keep the top passage plus any secondary passage that is clearly relevant
         # (>= 60% of the threshold). Real grounding cites every source it used, and
@@ -214,14 +263,22 @@ class PolicyCopilot:
         blocks = [f"Per section {s.sid} ({s.title}):\n{s.text}" for s in secs]
         cite_ids = [s.sid for s in secs]
         citation = f"{POLICY_ID} §" + ", §".join(cite_ids)
-        return Answer(True, False, False, secs[0].sid, citation, "\n\n".join(blocks),
-                      top_score, cite_ids)
+        return Answer(
+            True,
+            False,
+            False,
+            secs[0].sid,
+            citation,
+            "\n\n".join(blocks),
+            top_score,
+            cite_ids,
+        )
 
 
 # ----------------------------- eval harness -----------------------------------
 def run_eval(path: Path) -> int:
     bot = PolicyCopilot()
-    rows = [json.loads(l) for l in path.read_text().splitlines() if l.strip()]
+    rows = [json.loads(ln) for ln in path.read_text().splitlines() if ln.strip()]
     per_cat: dict[str, list[int]] = {}
     failures = []
     for r in rows:
@@ -255,15 +312,18 @@ def run_eval(path: Path) -> int:
     if failures:
         print("\n  failures:")
         for fid, cat, q, a in failures:
-            print(f"   - {fid} [{cat}] answered={a.answered} refusal={a.refusal} "
-                  f"flag={a.flagged} sec={a.section} :: {q[:60]}")
+            print(
+                f"   - {fid} [{cat}] answered={a.answered} refusal={a.refusal} "
+                f"flag={a.flagged} sec={a.section} :: {q[:60]}"
+            )
     return 0 if passed == total else 1
 
 
 def main() -> int:
     args = sys.argv[1:]
     if args and args[0] == "--eval":
-        return run_eval(Path(args[1]) if len(args) > 1 else HERE.parent / "eval" / "policy_golden_set.jsonl")
+        default_set = HERE.parent / "eval" / "policy_golden_set.jsonl"
+        return run_eval(Path(args[1]) if len(args) > 1 else default_set)
     if not args:
         print('Usage: python policy_copilot.py "your question"  |  --eval [set.jsonl]')
         return 2
