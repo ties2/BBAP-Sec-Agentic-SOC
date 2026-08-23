@@ -1,0 +1,29 @@
+# --- Core / serving ---
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.1
+httpx==0.28.1
+
+# --- Agent + MCP ---
+langgraph==0.2.61
+langchain-core==0.3.28
+mcp==1.2.0                     # Model Context Protocol SDK (Python >=3.10)
+
+# --- ML / MLOps ---
+scikit-learn==1.6.0
+lightgbm==4.5.0
+mlflow==2.19.0
+numpy==2.2.1
+pandas==2.2.3
+
+# --- RAG (runbook retrieval) ---
+rank-bm25==0.2.2
+# vector search / reranker are optional at MVP; see docs/architecture.md
+# qdrant-client==1.12.1
+# sentence-transformers==3.3.1
+
+# --- Dev / test ---
+pytest==8.3.4
+ruff==0.8.4
+pre-commit==4.0.1

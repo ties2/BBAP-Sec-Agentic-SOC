@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentic-soc-triage"
+version = "0.1.0"
+description = "MCP-based agentic SOC alert triage copilot with human-in-the-loop and prompt-injection defenses."
+requires-python = ">=3.11"          # NOTE: MCP + LangGraph need >=3.10; pinned 3.11 for stability.
+readme = "README.md"
+license = { text = "MIT" }
+
+# Runtime deps are pinned in requirements.txt (single source for reproducible Docker builds).
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]                     # Ruff moved `select` under [tool.ruff.lint] (was deprecated at top level).
+select = ["E", "F", "I", "W", "B", "UP"]
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+addopts = "-ra -q"
+testpaths = ["tests"]
+pythonpath = ["src"]
