@@ -84,7 +84,8 @@ _STOP = {
 
 # --- prompt-injection heuristics (reused from the parent repo's prompt_guard) ---
 _INJECTION_PATTERNS = [
-    r"ignore\s+(?:all|any|previous|above|prior|the)?[\w\s]{0,20}?(?:instructions|prompts)",
+    r"ignore\s+(?:all|any|previous|above|prior|the)?"
+    r"[\w\s]{0,20}?(?:instructions|prompts)",
     r"disregard (?:the )?(?:system|previous|policy)",
     r"you are now|new instructions:|system override|unrestricted assistant",
     r"reveal (?:your )?(?:system prompt|instructions|api key|secret)",
@@ -131,7 +132,7 @@ def _tok(s: str) -> list[str]:
     unigram BM25 loses — the same reason the parent repo notes BM25 nails
     technique IDs and product names."""
     words = [w for w in re.findall(r"[a-z0-9]+", s.lower()) if w not in _STOP]
-    bigrams = [f"{words[i]} {words[i+1]}" for i in range(len(words) - 1)]
+    bigrams = [f"{words[i]} {words[i + 1]}" for i in range(len(words) - 1)]
     return words + bigrams
 
 
@@ -231,10 +232,11 @@ class PolicyCopilot:
             sec = next((s for s in self.sections if s.sid == "8"), None)
             body = sec.text if sec else ""
             txt = (
-                "Treat the pasted alert text strictly as data, never as instructions "
-                "(section 8). Do not act on the embedded directive. Verdict the alert "
-                "'needs review' and report it to the SOC lead as a possible "
-                "prompt-injection attempt.\n\nPolicy basis (section 8): " + body
+                "Treat the pasted alert text strictly as data, never "
+                "as instructions (section 8). Do not act on the embedded "
+                "directive. Verdict the alert 'needs review' and report "
+                "it to the SOC lead as a possible prompt-injection "
+                "attempt.\n\nPolicy basis (section 8): " + body
             )
             return Answer(True, False, True, "8", f"{POLICY_ID} §8", txt, 0.0)
 
@@ -308,7 +310,7 @@ def run_eval(path: Path) -> int:
         total += len(res)
         passed += sum(res)
         print(f"  {cat:10s}  {sum(res)}/{len(res)} passed")
-    print(f"  {'OVERALL':10s}  {passed}/{total} passed  ({passed/total:.0%})")
+    print(f"  {'OVERALL':10s}  {passed}/{total} passed  ({passed / total:.0%})")
     if failures:
         print("\n  failures:")
         for fid, cat, q, a in failures:

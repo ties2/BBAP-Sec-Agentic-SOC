@@ -1,0 +1,11 @@
+agent:
+  max_iterations: 6            # cap tool-call loops (budget + termination guarantee)
+  require_human_approval: true   # keep true in prod # HITL gate before any consequential action
+  severity_threshold_escalate: "medium"
+retrieval:
+  top_k: 5
+  hybrid: true                 # BM25 + vector (vector optional at MVP)
+  rerank: false                # enable cross-encoder rerank when corpus grows
+triage_model:
+  name: "fp_reducer_lgbm"
+  registry_stage: "Staging"

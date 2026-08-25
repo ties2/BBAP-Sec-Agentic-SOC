@@ -10,6 +10,9 @@ Built to scale Detection & Response with ML in an AI-driven threat landscape.
 
 ![ci](https://img.shields.io/badge/ci-passing-brightgreen) ![python](https://img.shields.io/badge/python-3.11-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 
+<p align="center">
+  <img src="assets/BBAP-Sec-Agentic-SOC.jpg" alt="Agentic SOC Triage Pipeline Architecture" width="800">
+</p>
 ---
 
 ## Why this exists
@@ -57,7 +60,10 @@ no LLM key):
 ## Quickstart
 
 ```bash
+conda create -n bbap-SOC python=3.11 -y
+conda activate bbap-SOC
 make setup          # install deps + package + pre-commit hooks
+make lint
 make test           # unit tests
 make smoke          # end-to-end pipeline, no API keys
 make eval           # triage metrics on the golden set

@@ -1,13 +1,24 @@
-.PHONY: setup lint test smoke train eval serve mcp docker clean
+# BBAP-Sec Agentic SOC — Makefile
+#
+# One-time environment setup (do this MANUALLY first — not via make;
+# `conda activate` cannot run inside a Makefile recipe):
+#
+#     conda create -n bbap-SOC python=3.11 -y
+#     conda activate bbap-SOC
+#     make setup
+#
+.PHONY: setup lint test smoke train eval serve mcp docker clean copilot-eval
 
 setup:                       ## install deps + package (editable) + git hooks
 	pip install -r requirements.txt
 	pip install -e .
+	pip install -r copilot-studio-policy-copilot/prototype/requirements.txt
 	pre-commit install
 
 lint:                        ## ruff check + format
 	ruff check .
 	ruff format .
+	ruff check --fix .
 
 test:                        ## unit tests
 	pytest tests/unit
@@ -30,10 +41,11 @@ mcp:                         ## run the MCP security-tools server (stdio)
 docker:                      ## build the serving image
 	docker build -f deployment/Dockerfile -t agentic-soc-triage:local .
 
-clean:
-	rm -rf .pytest_cache .ruff_cache **/__pycache__ mlruns mlflow.db
-copilot-eval:  ## eval + guardrail tests for the Copilot Studio companion
+clean:                       ## remove caches and local MLflow artifacts
+	find . -type d -name __pycache__ -exec rm -rf {} +
+	rm -rf .pytest_cache .ruff_cache mlruns mlflow.db
+
+copilot-eval:                ## eval + guardrail tests for the Copilot Studio companion
 	cd copilot-studio-policy-copilot && \
-	pip install -r prototype/requirements.txt -q && \
 	python prototype/policy_copilot.py --eval eval/policy_golden_set.jsonl && \
 	pytest -q tests

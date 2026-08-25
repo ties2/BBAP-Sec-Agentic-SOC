@@ -1,0 +1,108 @@
+{
+  "name": "BBAP-Sec — Vuln Triage & Threat-Intel Ingestion",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            { "field": "minutes", "minutesInterval": 15 }
+          ]
+        }
+      },
+      "id": "b1a1a111-0001-4001-8001-000000000001",
+      "name": "Every 15 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+        "options": {}
+      },
+      "id": "b1a1a111-0002-4001-8001-000000000002",
+      "name": "Fetch KEV feed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Map the latest N feed entries to triage alert payloads.\n// Feed content is treated strictly as DATA (never instructions).\nconst items = $input.first().json.vulnerabilities || [];\nconst latest = items.slice(0, 25);\nreturn latest.map((v, i) => ({\n  json: {\n    alert_id: `KEV-${v.cveID || i}`,\n    source: 'threat-intel',\n    title: v.vulnerabilityName || v.cveID || 'CISA KEV entry',\n    raw_text: `${v.cveID}: ${v.shortDescription || ''} (vendor ${v.vendorProject || '?'}, product ${v.product || '?'})`\n  }\n}));"
+      },
+      "id": "b1a1a111-0003-4001-8001-000000000003",
+      "name": "Map to alerts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TRIAGE_URL || 'http://localhost:8000' }}/triage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "b1a1a111-0004-4001-8001-000000000004",
+      "name": "Triage alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [940, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "strict" },
+          "combinator": "or",
+          "conditions": [
+            {
+              "id": "cond-tp",
+              "leftValue": "={{ $json.verdict }}",
+              "rightValue": "true_positive",
+              "operator": { "type": "string", "operation": "equals" }
+            },
+            {
+              "id": "cond-review",
+              "leftValue": "={{ $json.verdict }}",
+              "rightValue": "needs_review",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1a1a111-0005-4001-8001-000000000005",
+      "name": "Notify-worthy?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1180, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: `[${$json.verdict}] ${$json.alert_id} (${$json.severity}) — ATT&CK ${($json.attack_techniques||[]).join(', ')} — trace ${$json.trace_id}` }) }}",
+        "options": {}
+      },
+      "id": "b1a1a111-0006-4001-8001-000000000006",
+      "name": "Post to Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1420, 220]
+    }
+  ],
+  "connections": {
+    "Every 15 min": { "main": [[{ "node": "Fetch KEV feed", "type": "main", "index": 0 }]] },
+    "Fetch KEV feed": { "main": [[{ "node": "Map to alerts", "type": "main", "index": 0 }]] },
+    "Map to alerts": { "main": [[{ "node": "Triage alert", "type": "main", "index": 0 }]] },
+    "Triage alert": { "main": [[{ "node": "Notify-worthy?", "type": "main", "index": 0 }]] },
+    "Notify-worthy?": { "main": [[{ "node": "Post to Slack", "type": "main", "index": 0 }], []] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "bbap-sec" }, { "name": "soc" }]
+}

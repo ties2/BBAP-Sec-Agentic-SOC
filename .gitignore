@@ -1,11 +1,101 @@
+# ============================================================================
+# BBAP-Sec Agentic SOC — .gitignore
+# NOTE: comments must be on their own line; trailing "# ..." after a pattern
+# is treated as part of the pattern by git.
+# ============================================================================
+
+# --- Python bytecode / cache ---
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+
+# --- Packaging / build artifacts ---
+build/
+dist/
+*.egg
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+
+# --- Virtual environments ---
+# (conda env `bbap-SOC` lives in conda's dir, not the repo)
 .venv/
+venv/
+env/
+ENV/
+
+# --- Secrets / local config ---
 .env
-mlruns/
-mlflow.db
-logs/
+.env.*
+# keep the committed template:
+!.env.example
+*.pem
+*.key
+
+# --- Tests / coverage ---
 .pytest_cache/
+.cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+
+# --- Linters / type checkers ---
 .ruff_cache/
+.mypy_cache/
+.dmypy.json
+.pyre/
+
+# --- MLflow / experiment tracking ---
+mlruns/
+mlartifacts/
+mlflow.db
+*.mlflow
+# W&B (only if you enable it; harmless otherwise):
+wandb/
+
+# --- Model artifacts ---
+# Heavy model files belong in the registry / Git LFS, not git.
+# To commit one small artifact, add a negation, e.g.  !models/small.pkl
+*.pkl
+*.joblib
+*.pt
+*.onnx
+*.safetensors
+*.bin
+# Trained RoBERTa injection guard output (anchored to repo root so it does NOT
+# match the SOURCE package src/soc_triage/models/):
+/models/injection_guard/
+# HuggingFace Trainer run/checkpoint dirs (any location):
+**/_hf_runs/
+checkpoint-*/
+
+# --- Data: track small sets (*.jsonl); ignore heavy/generated ---
 data/**/*.parquet
+data/**/*.feather
+data/**/*.arrow
+data/processed/
+# keep empty tracked dirs:
 !data/**/.gitkeep
+
+# --- Node / npm (MCP Inspector via npx, any JS tooling) ---
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# --- Logs ---
+logs/
+*.log
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/

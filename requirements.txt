@@ -4,6 +4,10 @@ uvicorn[standard]==0.34.0
 pydantic==2.10.4
 pydantic-settings==2.7.1
 httpx==0.28.1
+datasets>=2.20
+accelerate>=0.33
+openai>=1.40
+
 
 # --- Agent + MCP ---
 langgraph==0.2.61
@@ -16,6 +20,8 @@ lightgbm==4.5.0
 mlflow==2.19.0
 numpy==2.2.1
 pandas==2.2.3
+transformers>=4.44
+torch>=2.2
 
 # --- RAG (runbook retrieval) ---
 rank-bm25==0.2.2
@@ -27,3 +33,4 @@ rank-bm25==0.2.2
 pytest==8.3.4
 ruff==0.8.4
 pre-commit==4.0.1
+pypdf>=4.0
