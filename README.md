@@ -13,6 +13,7 @@ Built to scale Detection & Response with ML in an AI-driven threat landscape.
 <p align="center">
   <img src="assets/BBAP-Sec-Agentic-SOC.jpg" alt="Agentic SOC Triage Pipeline Architecture" width="800">
 </p>
+
 ---
 
 ## Why this exists
@@ -37,7 +38,7 @@ trade-offs. In one line:
 | **MCP server** for security tools | Standard tool/data connectivity; tools reusable by any agent, no bespoke plugins |
 | **LangGraph** agent with HITL interrupt | Consequential actions need a resumable human-approval gate, not a blind loop |
 | **Privilege separation** (read-only tools only) | The defense against prompt injection that actually holds (OWASP LLM01) |
-| **RoBERTa injection classifier hook** | Cheap ML second layer on top of heuristics — reuses prior prompt-injection detection work |
+| **Fine-tuned RoBERTa injection classifier** | Semantic second layer over regex heuristics — catches paraphrased injection/jailbreak the patterns miss; lift measured via `make eval-guard` |
 | **BM25 runbook RAG** (rerank-ready) | Lexical search nails technique IDs/product names; dense + reranker is the upgrade path |
 | **Offline mock mode** | Clone-and-run: no API keys needed for demo, tests, or CI |
 | **Golden-set eval gated in CI** | A triage change that regresses TP-recall or injection-recall fails the build |
@@ -56,6 +57,11 @@ no LLM key):
 
 > These are demonstration numbers on a tiny set. The point is the **harness**:
 > plug in the LLM decision and a real labeled set and the same gate guards every PR.
+
+For the ML injection guard, `make eval-guard` reports **heuristic-only vs
+heuristic + fine-tuned RoBERTa** (precision / recall / F1 / accuracy) and the
+measured lift — the regex baseline alone recalls only a fraction of paraphrased
+attacks, which is exactly the gap the classifier closes.
 
 ## Quickstart
 
@@ -84,19 +90,45 @@ curl -s http://localhost:8000/triage -H 'content-type: application/json' -d '{
 Enable real threat intel by copying `.env.example` → `.env` and adding free-tier
 keys (VirusTotal / AbuseIPDB / OTX). Without them, enrichment runs in mock mode.
 
+## ML & automation add-ons
+
+Optional capabilities layered on the core agent (see
+[`docs/added-features.md`](docs/added-features.md)):
+
+- **Fine-tuned RoBERTa injection guard.** A trainable, MLflow-tracked classifier
+  that plugs into the injection defense as a semantic second layer over the
+  heuristics. Heavy deps are isolated in `requirements-ml.txt` and imported lazily,
+  so the core still runs without them.
+  ```bash
+  make train-guard                                # fine-tune -> models/injection_guard + MLflow
+  INJECTION_BASE=distilroberta-base make train-guard   # lighter/faster variant
+  make eval-guard                                 # heuristic vs heuristic+RoBERTa
+  ```
+- **AI-enabled SecOps notifications.** `integrations/slack_notifier.py` posts triage
+  decisions to Slack (Block Kit) with an optional one-line OpenAI summary. Config-gated
+  and offline-safe: no webhook → no-op; no key → deterministic template. Enable via
+  `SLACK_WEBHOOK_URL` (and optional `LLM_API_KEY`) in `.env`.
+- **Automated ingestion (n8n).** `integrations/n8n/vuln_triage_workflow.json` fetches a
+  threat-intel feed (CISA KEV) on a schedule → maps entries to alerts → `POST /triage`
+  → notifies Slack on `true_positive` / `needs_review`. Import steps in
+  [`integrations/n8n/README.md`](src/soc_triage/integrations/n8n/README.md).
+
 ## Project layout
 
 ```
 src/soc_triage/
 ├── config.py            # typed env settings (no secrets in code)
 ├── schemas.py           # Alert / TriageDecision data contracts
-├── security/            # prompt-injection guard (heuristics + RoBERTa hook)
+├── security/            # prompt-injection guard: heuristics + fine-tuned RoBERTa
+│   ├── prompt_guard.py  #   layered screen (heuristic OR ML)
+│   └── injection_model.py  # RoBERTa train + inference (MLflow), offline-safe
 ├── mcp_server/          # MCP server + tools (IOC, threat-intel, ATT&CK, runbook RAG)
 ├── agent/               # LangGraph graph, state, versioned prompts
 ├── models/              # MLflow-tracked FP-reduction classifier
 ├── serving/             # FastAPI app (/health, /triage)
-├── eval/                # golden-set triage evaluation (CI-gated)
+├── eval/                # golden-set triage eval + injection-guard eval (CI-gated)
 ├── monitoring/          # PSI drift detection
+├── integrations/        # Slack/OpenAI notifier + n8n workflow
 └── features/            # transforms SHARED by train + serve (no skew)
 ```
 
@@ -106,14 +138,15 @@ src/soc_triage/
   rule-based fallback so the repo runs offline).
 - Dense retrieval + cross-encoder reranker for the runbook RAG.
 - LangGraph `interrupt`-based approval with persistent checkpointer (Postgres).
-- Ship the RoBERTa injection model artifact and add a red-team injection corpus
-  to the eval gate.
+- Add a red-team injection corpus to the eval gate and promote the trained guard
+  through MLflow registry stages.
 - Helm chart + AKS deploy; add Microsoft Sentinel (KQL) as a first alert source.
 
 ## Tech
 
 Python 3.11 · LangGraph · MCP · FastAPI · Pydantic · scikit-learn/LightGBM ·
-MLflow · BM25/RAG · Docker · GitHub Actions · Ruff · pytest
+Transformers/PyTorch (RoBERTa) · MLflow · BM25/RAG · Slack & OpenAI APIs · n8n ·
+Docker · GitHub Actions · Ruff · pytest
 
 ## Security note
 
@@ -121,6 +154,7 @@ This is a defensive tool. All external-action tools are intentionally omitted;
 the agent only *recommends*. Alert content is treated strictly as data.
 
 ## Low-code companion — SOC Policy Copilot
+
 Alongside this pro-code triage agent, [`copilot-studio-policy-copilot/`](copilot-studio-policy-copilot/)
 is a **Microsoft Copilot Studio** agent that answers analyst questions from the SOC
 policy PDF — grounded, with guardrails that refuse off-topic questions and resist
